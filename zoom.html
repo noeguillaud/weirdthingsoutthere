@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zoom infini sur les yeux</title>
+<style>
+html, body { width:100%; height:100%; margin:0; background:#000; overflow:hidden; }
+canvas { display:block; width:100%; height:100%; touch-action:none; cursor:crosshair; }
+</style>
+</head>
+<body>
+
+<canvas id="scene" aria-label="Zoom sans fin sur des yeux qui suivent le pointeur"></canvas>
+
+<script>
+// ---------- RÉGLAGES ----------
+const EYE_SRC   = "https://noeguillaud.github.io/weirdthingsoutthere/eye/eye.png";
+const PUPIL_SRC = "https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png";
+
+const PER_RING   = 12;          // yeux par anneau
+const RING_RATIO = 0.73;        // rapport de taille entre deux anneaux
+const EYE_SCALE  = 0.70;        // taille des yeux (plus petit = plus de noir)
+let   speed      = 0.18;        // anneaux par seconde (molette pour changer)
+
+// Proportions reprises de ton code (base : œil de 400 px)
+const PUPIL_RATIO = 65 / 400;
+const OFFSET_Y    = 10 / 400;
+const MAX_LOOK    = (400 / 7 - 65 / 2) / 400;
+const SMOOTHING   = 0.06;
+
+// Désordre du placement (0 = anneaux parfaits)
+const JITTER_ANGLE  = 0.85;
+const JITTER_RADIUS = 0.90;
+const SIZE_VARIATION = 0.70;
+
+const CHAOS_RADIUS = 0.28;      // zone d'influence du pointeur (part de l'écran)
+const CHAOS_FORCE  = 12;
+const SPRING = 7,  DAMPING = 3.2; // retour à l'ordre
+
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) speed = 0.06;
+
+// Hasard reproductible : chaque œil garde sa place tout au long du zoom
+function rand(n, j, salt) {
+  const v = Math.sin(n * 127.1 + j * 311.7 + salt * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+// ---------- IMAGES ----------
+// Versions réduites pré-calculées : plus net et plus fluide quand les yeux sont petits
+function mipmaps(source) {
+  return [512, 192, 64, 24].map(size => {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const w = source.naturalWidth || source.width;
+    const h = source.naturalHeight || source.height;
+    const k = Math.min(size / w, size / h);   // équivalent de object-fit: contain
+    c.getContext("2d").drawImage(source, (size - w*k)/2, (size - h*k)/2, w*k, h*k);
+    return c;
+  });
+}
+const pick = (maps, px) => px > 192 ? maps[0] : px > 64 ? maps[1] : px > 24 ? maps[2] : maps[3];
+
+// Dessin de secours si une image ne charge pas
+function fallback(isPupil) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d");
+  const disc = (r, color) => { g.fillStyle = color; g.beginPath(); g.arc(256, 256, r, 0, 7); g.fill(); };
+  if (isPupil) { disc(250, "#a5121b"); disc(105, "#000"); }
+  else {
+    const grad = g.createRadialGradient(220, 210, 30, 256, 256, 255);
+    grad.addColorStop(0, "#fff8ee");
+    grad.addColorStop(1, "#b98577");
+    disc(254, grad);
+  }
+  return c;
+}
+
+let eyeMaps = null, pupilMaps = null;
+function load(src, isPupil, done) {
+  const img = new Image();
+  img.onload = () => done(mipmaps(img));
+  img.onerror = () => { console.error("Image impossible à charger :", src); done(mipmaps(fallback(isPupil))); };
+  img.src = src;
+}
+load(EYE_SRC, false, m => eyeMaps = m);
+load(PUPIL_SRC, true, m => pupilMaps = m);
+
+// ---------- SCÈNE ----------
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
+let W, H;
+
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener("resize", resize);
+resize();
+
+// ---------- POINTEUR ----------
+const pointer = { x: 0, y: 0, active: false };
+let blast = null;
+
+function track(e) { pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true; }
+canvas.addEventListener("pointermove", track);
+canvas.addEventListener("pointerdown", e => { track(e); blast = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") pointer.active = false; });
+canvas.addEventListener("pointercancel", () => pointer.active = false);
+document.documentElement.addEventListener("pointerleave", () => pointer.active = false);
+addEventListener("wheel", e => {
+  speed = Math.max(-2, Math.min(2, speed - e.deltaY * 0.001));
+}, { passive: true });
+
+// ---------- ANIMATION ----------
+const states = new Map();   // mémoire de chaque œil : déplacement, vitesse, regard
+let zoom = 0, last = performance.now();
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.033);
+  last = now;
+  requestAnimationFrame(frame);
+  if (!eyeMaps || !pupilMaps) return;
+
+  zoom += speed * dt;
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H / 2;
+  const sizeFactor = 2 * Math.sin(Math.PI / PER_RING) * EYE_SCALE;  // diamètre / distance au centre
+  const outer = Math.hypot(W, H) / 2 / (1 - sizeFactor) * 1.5;
+  const reach = Math.min(W, H) * CHAOS_RADIUS;
+
+  const first = Math.floor(zoom) - 1;
+  let last_n = first;
+  while (outer * Math.pow(RING_RATIO, last_n - zoom) > 6) last_n++;
+
+  // du centre (petits) vers l'extérieur (grands)
+  for (let n = last_n; n >= first; n--) {
+    const ringDist = outer * Math.pow(RING_RATIO, n - zoom);
+    const twist = rand(n, 0, 1) * 2 * Math.PI;   // chaque anneau tourne différemment
+
+    for (let j = 0; j < PER_RING; j++) {
+      const key = n * PER_RING + j;
+      let s = states.get(key);
+      if (!s) states.set(key, s = { x:0, y:0, vx:0, vy:0, lx:0, ly:0, a:0, va:0, n });
+
+      const angle = twist + (j + (rand(n, j, 2) - 0.5) * JITTER_ANGLE) * 2 * Math.PI / PER_RING;
+      const dist = ringDist * Math.pow(RING_RATIO, (rand(n, j, 3) - 0.5) * JITTER_RADIUS);
+      const d = dist * sizeFactor * (1 + (rand(n, j, 4) - 0.5) * SIZE_VARIATION);
+      const hx = cx + Math.cos(angle) * dist;
+      const hy = cy + Math.sin(angle) * dist;
+
+      // Désorganisation : déplacements exprimés en diamètres d'œil
+      let x = hx + s.x * d, y = hy + s.y * d;
+
+      if (pointer.active) {
+        const dx = x - pointer.x, dy = y - pointer.y;
+        const r = Math.hypot(dx, dy) || 1;
+        const zone = reach + d / 2;
+        if (r < zone) {
+          const f = Math.pow(1 - r / zone, 2) * CHAOS_FORCE * dt;
+          const side = j % 2 ? 1 : -1;
+          s.vx += (dx / r - dy / r * 0.6 * side) * f;
+          s.vy += (dy / r + dx / r * 0.6 * side) * f;
+          s.va += side * f * 1.5;
+        }
+      }
+      if (blast) {
+        const dx = x - blast.x, dy = y - blast.y;
+        const r = Math.hypot(dx, dy) || 1;
+        const f = 4 * Math.exp(-r / (reach * 2));
+        s.vx += dx / r * f;
+        s.vy += dy / r * f;
+        s.va += (Math.random() - 0.5) * f * 3;
+      }
+
+      s.vx += (-SPRING * s.x - DAMPING * s.vx) * dt;
+      s.vy += (-SPRING * s.y - DAMPING * s.vy) * dt;
+      s.va += (-SPRING * s.a - DAMPING * s.va) * dt;
+      s.x += s.vx * dt; s.y += s.vy * dt; s.a += s.va * dt;
+      x = hx + s.x * d; y = hy + s.y * d;
+
+      // Regard
+      let tx = 0, ty = 0;
+      if (pointer.active) {
+        const dx = pointer.x - x, dy = pointer.y - (y + OFFSET_Y * d);
+        const r = Math.hypot(dx, dy) || 1;
+        const m = Math.min(r / d, MAX_LOOK);
+        tx = dx / r * m; ty = dy / r * m;
+      }
+      const k = 1 - Math.pow(1 - SMOOTHING, dt * 60);
+      s.lx += (tx - s.lx) * k;
+      s.ly += (ty - s.ly) * k;
+
+      if (x + d < 0 || x - d > W || y + d < 0 || y - d > H) continue;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(s.a);
+      ctx.drawImage(pick(eyeMaps, d), -d/2, -d/2, d, d);
+      ctx.restore();
+
+      const p = d * PUPIL_RATIO;
+      if (p > 0.8) {
+        ctx.drawImage(pick(pupilMaps, p),
+          x + s.lx * d - p/2,
+          y + (OFFSET_Y + s.ly) * d - p/2, p, p);
+      }
+    }
+  }
+  blast = null;
+
+  // Profondeur : le centre se perd dans le noir
+  const fade = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.min(W, H) * 0.12);
+  fade.addColorStop(0, "rgba(0,0,0,1)");
+  fade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, W, H);
+
+  // Oublie les anneaux sortis de l'écran
+  for (const [key, s] of states) if (s.n < first || s.n > last_n) states.delete(key);
+}
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
