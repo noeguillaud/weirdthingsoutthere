@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eyes — Swarm composition</title>
+<style>
+* { box-sizing: border-box; }
+html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#000; }
+body { cursor:default; }
+.stage { position:relative; width:100vw; height:100vh; height:100svh; overflow:hidden; background:#000; }
+.eye {
+  position:absolute; left:var(--x); top:var(--y);
+  width:clamp(12px, var(--size), 210px); aspect-ratio:1;
+  transform:translate(-50%,-50%); z-index:var(--z,1); pointer-events:none;
+}
+.eye-shell { position:absolute; inset:0; will-change:transform; }
+.eye-white { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; user-select:none; -webkit-user-drag:none; }
+/* La fenêtre circulaire masque tout débordement de la pupille. */
+.pupil-window {
+  position:absolute; width:30%; height:30%; left:50%; top:53.1%;
+  transform:translate(-50%,-50%); border-radius:50%; overflow:hidden;
+  clip-path:circle(50% at 50% 50%);
+}
+.pupil {
+  position:absolute; width:58%; height:58%; left:50%; top:50%;
+  object-fit:contain; transform:translate(-50%,-50%);
+  will-change:left,top; user-select:none; -webkit-user-drag:none;
+}
+/* Pendant le clignement, la pupille est masquée. */
+.eye.blink .pupil-window { visibility:hidden; }
+@media (max-width:600px) { .eye { width:clamp(10px, var(--size), 29vw); } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <!-- Essaim resserré autour du centre, avec des tailles très contrastées. -->
+  <div class="eye" style="--x:39%;--y:31%;--size:4.2vw"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:51%;--y:26%;--size:11.5vw;--z:3"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:64%;--y:34%;--size:3.3vw"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:33%;--y:44%;--size:8.8vw;--z:2"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:45%;--y:43%;--size:3.1vw"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:59%;--y:46%;--size:14vw;--z:4"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:70%;--y:44%;--size:4.8vw"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:37%;--y:57%;--size:3.5vw"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:48%;--y:64%;--size:7.4vw;--z:2"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:64%;--y:61%;--size:4vw"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:73%;--y:56%;--size:9.2vw;--z:3"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+  <div class="eye" style="--x:56%;--y:75%;--size:3vw"><div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div></div>
+</div>
+<script>
+const stage = document.getElementById('stage');
+const rand = (a,b) => a + Math.random() * (b-a);
+const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
+const stageRect = () => stage.getBoundingClientRect();
+
+// Petits yeux supplémentaires : une nuée dense, irrégulière et centrée.
+// La spirale évite une grille visible tout en répartissant les yeux dans l'essaim.
+const extraCount = 22;
+const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+for (let i = 0; i < extraCount; i++) {
+  const t = (i + 0.55) / extraCount;
+  const radius = Math.sqrt(t) * rand(0.78, 1.12);
+  const angle = i * goldenAngle + rand(-0.34, 0.34);
+  const x = 50 + Math.cos(angle) * radius * rand(13.5, 20.5);
+  const y = 50 + Math.sin(angle) * radius * rand(17, 26);
+  // Majorité de très petits yeux, avec quelques tailles intermédiaires.
+  const sizeRoll = Math.random();
+  const size = sizeRoll < 0.62 ? rand(0.65, 1.8)
+             : sizeRoll < 0.88 ? rand(1.9, 3.4)
+             : rand(3.5, 5.2);
+  const eye = document.createElement('div');
+  eye.className = 'eye';
+  eye.style.cssText = `--x:${x.toFixed(2)}%;--y:${y.toFixed(2)}%;--size:${size.toFixed(2)}vw;--z:${Math.random() < 0.16 ? 3 : 1}`;
+  eye.innerHTML = '<div class="eye-shell"><img class="eye-white" src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png" alt=""><div class="pupil-window"><img class="pupil" src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png" alt=""></div></div>';
+  stage.appendChild(eye);
+}
+const eyes = [...document.querySelectorAll('.eye')].map((element,i) => {
+  const r=element.getBoundingClientRect();
+  return {
+    element, pupil:element.querySelector('.pupil'), shell:element.querySelector('.eye-shell'),
+    baseX:r.left+r.width/2, baseY:r.top+r.height/2, size:r.width,
+    moveX:0, moveY:0, targetMoveX:0, targetMoveY:0,
+    pupilX:0, pupilY:0, targetPupilX:0, targetPupilY:0,
+    tremorX:0, tremorY:0, tremorTargetX:0, tremorTargetY:0,
+    pupilJitterX:0, pupilJitterY:0, pupilJitterTargetX:0, pupilJitterTargetY:0,
+    phase:rand(0,Math.PI*2), phase2:rand(0,Math.PI*2),
+    lag:rand(0.012,0.095), weight:rand(0.16,0.96),
+    swirl:rand(0.25,1.8), shake:rand(0.55,2.1),
+    nextShake:rand(180,760), nextPupilJitter:rand(60,260), nextDrift:rand(400,1500),
+    wanderX:0, wanderY:0, i
+  };
+});
+// CLIGNEMENT : chaque œil cligne toutes les 7 secondes, avec son propre décalage.
+const BLINK_EVERY = 7000, BLINK_HALF = 70, BLINK_CLOSED = 160; // en millisecondes
+const HALF_SRC = 'https://noeguillaud.github.io/weirdthingsoutthere/eye-animated.002.png';
+const CLOSED_SRC = 'https://noeguillaud.github.io/weirdthingsoutthere/eye-animated.003.png';
+[HALF_SRC, CLOSED_SRC].forEach(src => { new Image().src = src; }); // préchargement
+
+eyes.forEach(({element}) => {
+  const white = element.querySelector('.eye-white');
+  const openSrc = white.src;
+  const show = src => {
+    white.src = src;
+    element.classList.toggle('blink', src !== openSrc);
+  };
+  const blink = () => {
+    show(HALF_SRC);
+    setTimeout(() => show(CLOSED_SRC), BLINK_HALF);
+    setTimeout(() => show(HALF_SRC), BLINK_HALF + BLINK_CLOSED);
+    setTimeout(() => show(openSrc), 2 * BLINK_HALF + BLINK_CLOSED);
+  };
+  setTimeout(() => { blink(); setInterval(blink, BLINK_EVERY); }, rand(0, BLINK_EVERY));
+});
+
+let pointerX=-1000, pointerY=-1000, pointerInside=false;
+let grabbedEye=-1, grabOffsetX=0, grabOffsetY=0;
+let lastPointerX=pointerX, lastPointerY=pointerY, pointerVX=0, pointerVY=0;
+
+stage.addEventListener('pointermove', e => {
+  const r=stageRect();
+  pointerX=e.clientX-r.left; pointerY=e.clientY-r.top; pointerInside=true;
+  pointerVX=pointerX-lastPointerX; pointerVY=pointerY-lastPointerY;
+  lastPointerX=pointerX; lastPointerY=pointerY;
+  // Le premier œil rencontré s'accroche : c'est l'œil entier qui est entraîné.
+  if(grabbedEye===-1){
+    let nearest=-1, nearestDistance=Infinity;
+    eyes.forEach((eye,i)=>{
+      const cx=eye.baseX-r.left+eye.moveX, cy=eye.baseY-r.top+eye.moveY;
+      const nx=(pointerX-cx)/(eye.size*0.52), ny=(pointerY-cy)/(eye.size*0.52);
+      const d=Math.hypot(nx,ny);
+      if(d<1 && d<nearestDistance){nearest=i;nearestDistance=d;}
+    });
+    if(nearest!==-1){
+      grabbedEye=nearest;
+      const eye=eyes[nearest];
+      grabOffsetX=eye.moveX-(pointerX-(eye.baseX-r.left));
+      grabOffsetY=eye.moveY-(pointerY-(eye.baseY-r.top));
+    }
+  }
+});
+stage.addEventListener('pointerleave',()=>{
+  pointerInside=false; pointerX=-1000; pointerY=-1000; grabbedEye=-1;
+  pointerVX=0; pointerVY=0;
+});
+
+function animate(time){
+  const sr=stageRect();
+  const selected=grabbedEye>=0 && pointerInside ? eyes[grabbedEye] : null;
+  const swarmX=selected ? pointerX-(selected.baseX-sr.left) : pointerX-sr.width/2;
+  const swarmY=selected ? pointerY-(selected.baseY-sr.top) : pointerY-sr.height/2;
+
+  eyes.forEach((eye,i)=>{
+    const isGrabbed=selected===eye;
+    const cx=eye.baseX-sr.left+eye.moveX, cy=eye.baseY-sr.top+eye.moveY;
+    const dx=pointerX-cx, dy=pointerY-cy, dist=Math.hypot(dx,dy);
+
+    if(pointerInside){
+      if(isGrabbed){
+        eye.targetMoveX=pointerX-(eye.baseX-sr.left)+grabOffsetX;
+        eye.targetMoveY=pointerY-(eye.baseY-sr.top)+grabOffsetY;
+      } else {
+        // Les autres yeux sont entraînés dans le sillage, avec retards et trajectoires divergentes.
+        const delayX=Math.sin(time*0.0011+eye.phase)*eye.size*0.12*eye.swirl;
+        const delayY=Math.cos(time*0.00087+eye.phase2)*eye.size*0.12*eye.swirl;
+        const inertiaX=pointerVX*rand(1.5,4.5)*eye.weight;
+        const inertiaY=pointerVY*rand(1.5,4.5)*eye.weight;
+        const leadX=swarmX*eye.weight + delayX + inertiaX;
+        const leadY=swarmY*eye.weight + delayY + inertiaY;
+        eye.targetMoveX=clamp(leadX,-sr.width*0.28,sr.width*0.28);
+        eye.targetMoveY=clamp(leadY,-sr.height*0.28,sr.height*0.28);
+      }
+      // Regard très mobile, avec une légère confusion indépendante.
+      const pupilReach=eye.size*0.063;
+      const pd=Math.max(1,dist);
+      eye.targetPupilX=dx/pd*pupilReach + Math.sin(time*0.002+eye.phase)*pupilReach*0.42*eye.swirl;
+      eye.targetPupilY=dy/pd*pupilReach + Math.cos(time*0.0017+eye.phase2)*pupilReach*0.42*eye.swirl;
+    } else {
+      if(time>eye.nextDrift){
+        const a=rand(0,Math.PI*2), radius=Math.sqrt(Math.random())*eye.size*0.035;
+        eye.wanderX=Math.cos(a)*radius; eye.wanderY=Math.sin(a)*radius;
+        eye.nextDrift=time+rand(900,2400);
+      }
+      eye.targetMoveX=eye.wanderX+Math.sin(time*0.00045+eye.phase)*eye.size*0.035;
+      eye.targetMoveY=eye.wanderY+Math.cos(time*0.00039+eye.phase2)*eye.size*0.035;
+      // Au repos aussi, les pupilles explorent librement plusieurs directions.
+      eye.targetPupilX=Math.sin(time*0.00115+eye.phase)*eye.size*0.043
+        + Math.sin(time*0.0023+eye.phase2)*eye.size*0.018;
+      eye.targetPupilY=Math.cos(time*0.00093+eye.phase2)*eye.size*0.043
+        + Math.cos(time*0.002+eye.phase)*eye.size*0.018;
+    }
+
+    // Tremblement des globes : impulsions courtes, irrégulières et amorties.
+    if(time>eye.nextShake){
+      eye.tremorTargetX=rand(-2.5,2.5)*eye.shake;
+      eye.tremorTargetY=rand(-2.5,2.5)*eye.shake;
+      eye.nextShake=time+rand(150,620);
+    }
+    eye.tremorX+=(eye.tremorTargetX-eye.tremorX)*0.16;
+    eye.tremorY+=(eye.tremorTargetY-eye.tremorY)*0.16;
+    eye.tremorTargetX*=0.972; eye.tremorTargetY*=0.972;
+
+    // Micro-saccades des pupilles : changements de direction aléatoires,
+    // interpolés pour garder un mouvement continu plutôt que saccadé.
+    if(time>eye.nextPupilJitter){
+      const a=rand(0,Math.PI*2);
+      const radius=rand(0.12,0.9)*eye.size*0.035*eye.swirl;
+      eye.pupilJitterTargetX=Math.cos(a)*radius;
+      eye.pupilJitterTargetY=Math.sin(a)*radius;
+      eye.nextPupilJitter=time+rand(70,310);
+    }
+    eye.pupilJitterX+=(eye.pupilJitterTargetX-eye.pupilJitterX)*0.19;
+    eye.pupilJitterY+=(eye.pupilJitterTargetY-eye.pupilJitterY)*0.19;
+
+    const follow=isGrabbed?0.22:eye.lag;
+    eye.moveX+=(eye.targetMoveX-eye.moveX)*follow;
+    eye.moveY+=(eye.targetMoveY-eye.moveY)*follow;
+    eye.pupilX+=(eye.targetPupilX+eye.pupilJitterX-eye.pupilX)*(isGrabbed?0.22:0.11);
+    eye.pupilY+=(eye.targetPupilY+eye.pupilJitterY-eye.pupilY)*(isGrabbed?0.22:0.11);
+
+    // Limite géométrique stricte : le bord de la pupille reste dans le cercle blanc.
+    const maxPupilOffset=eye.size*0.063;
+    const pupilLen=Math.hypot(eye.pupilX,eye.pupilY);
+    if(pupilLen>maxPupilOffset){eye.pupilX*=maxPupilOffset/pupilLen;eye.pupilY*=maxPupilOffset/pupilLen;}
+
+    eye.shell.style.transform=`translate3d(${eye.moveX+eye.tremorX}px,${eye.moveY+eye.tremorY}px,0) rotate(${Math.sin(time*0.0008+eye.phase)*0.8}deg)`;
+    eye.pupil.style.left=`calc(50% + ${eye.pupilX/(eye.size*0.30)*100}%)`;
+    eye.pupil.style.top=`calc(50% + ${eye.pupilY/(eye.size*0.30)*100}%)`;
+  });
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

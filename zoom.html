@@ -21,7 +21,7 @@ const PUPIL_SRC = "https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png
 const PER_RING   = 10;          // yeux par anneau
 const RING_RATIO = 0.73;        // rapport de taille entre deux anneaux
 const EYE_SCALE  = 0.85;        // taille des yeux (plus petit = plus de noir)
-let   speed      = 0.18;        // anneaux par seconde (molette pour changer)
+const SPEED      = 0.08;         // anneaux par seconde, constant
 
 // Proportions calées sur eye.png (parts de la largeur de l'œil)
 const PUPIL_RATIO = 0.20;
@@ -42,7 +42,7 @@ const CHAOS_RADIUS = 0.28;      // zone d'influence du pointeur (part de l'écra
 const CHAOS_FORCE  = 12;
 const SPRING = 7,  DAMPING = 3.2; // retour à l'ordre
 
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) speed = 0.06;
+const speed = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.03 : SPEED;
 
 // Hasard reproductible : chaque œil garde sa place tout au long du zoom
 function rand(n, j, salt) {
@@ -104,7 +104,6 @@ load(CLOSED_SRC, m => closedMaps = m);
 // ---------- SCÈNE ----------
 const canvas = document.getElementById("scene");
 const MAX_PIXELS = 1600000;   // baisser si ça saccade encore
-const FPS = 30;                // images par seconde
 const buffer = document.createElement("canvas");   // la scène est dessinée ici
 const ctx = buffer.getContext("2d", { alpha: false });
 let W, H;
@@ -184,22 +183,19 @@ canvas.addEventListener("pointerdown", e => { track(e); blast = curve(e.clientX,
 canvas.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") pointer.active = false; });
 canvas.addEventListener("pointercancel", () => pointer.active = false);
 document.documentElement.addEventListener("pointerleave", () => pointer.active = false);
-addEventListener("wheel", e => {
-  speed = Math.max(-2, Math.min(2, speed - e.deltaY * 0.001));
-}, { passive: true });
 
 // ---------- ANIMATION ----------
 const states = new Map();   // mémoire de chaque œil : déplacement, vitesse, regard
 let zoom = 0, last = performance.now();
+const start = last;
 
 function frame(now) {
-  if (now - last < 1000 / FPS - 4) { requestAnimationFrame(frame); return; }
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   requestAnimationFrame(frame);
   if (!eyeMaps || !pupilMaps || !halfMaps || !closedMaps) return;
 
-  zoom += speed * dt;
+  zoom = (now - start) / 1000 * speed;   // suit l'horloge : aucun à-coup
 
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
