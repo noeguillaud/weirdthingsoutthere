@@ -1,95 +1,137 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Eye Follows Pointer</title>
-    <style>
-        body {
-            background-color: black;
-            margin: 0;
-            overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-        #eye-container {
-            position: relative;
-            width: 400px;
-            height: 400px;
-        }
+<title>Eye Follows Pointer</title>
 
-        #white-eye {
-            position: absolute;
-            width: 100%;
-            height: 100%;
-            background-image: url(https://noeguillaud.github.io/weirdthingsoutthere/eye/eye.png);
-            background-size: contain;
-            background-repeat: no-repeat;
-            background-position: center;
-        }
+<style>
+* {
+    box-sizing: border-box;
+}
 
-        #red-pupil {
-            position: absolute;
-            width: 65px;
-            height: 65px;
-            background-image: url(https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png);
-            background-size: contain;
-            background-repeat: no-repeat;
-            background-position: center;
-            pointer-events: none;
-        }
-    </style>
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: #000;
+    overflow: hidden;
+}
+
+body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+#eye-container {
+    position: relative;
+    width: 400px;
+    height: 400px;
+    max-width: 100vw;
+    max-height: 100vw;
+}
+
+#white-eye {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+}
+
+#red-pupil {
+    position: absolute;
+    width: 65px;
+    height: 65px;
+    object-fit: contain;
+    pointer-events: none;
+    left: 50%;
+    top: calc(50% + 10px);
+    transform: translate(-50%, -50%);
+}
+
+</style>
 </head>
+
 <body>
-    <div id="eye-container">
-        <div id="white-eye"></div>
-        <div id="red-pupil"></div>
-    </div>
+
+<div id="eye-container">
+
+    <img
+        id="white-eye"
+        src="https://noeguillaud.github.io/weirdthingsoutthere/eye/eye.png"
+        alt="Eye"
+    >
+
+    <img
+        id="red-pupil"
+        src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png"
+        alt=""
+    >
+
+</div>
 
 <script>
-    const eyeContainer = document.getElementById('eye-container');
-    const redPupil = document.getElementById('red-pupil');
 
-    const offsetX = 0;   // manual adjustment left/right
-    const offsetY = 10;  // manual adjustment up/down
+const eyeContainer = document.getElementById('eye-container');
+const redPupil = document.getElementById('red-pupil');
 
-    function centerPupil() {
-        redPupil.style.left = '50%';
-        redPupil.style.top = '50%';
-        redPupil.style.transform = 'translate(-50%, -50%)';
-    }
+const offsetX = 0;
+const offsetY = 10;
 
-    // set pupil centered when page loads
-    centerPupil();
+function centerPupil() {
+    redPupil.style.left = '50%';
+    redPupil.style.top = 'calc(50% + 10px)';
+    redPupil.style.transform = 'translate(-50%, -50%)';
+}
 
-    document.addEventListener('mousemove', (e) => {
-        const containerRect = eyeContainer.getBoundingClientRect();
-        const centerX = containerRect.left + containerRect.width / 2 + offsetX;
-        const centerY = containerRect.top + containerRect.height / 2 + offsetY;
+function movePupil(e) {
 
-        const dx = e.clientX - centerX;
-        const dy = e.clientY - centerY;
+    const rect = eyeContainer.getBoundingClientRect();
 
-        const angle = Math.atan2(dy, dx);
+    const centerX = rect.left + rect.width / 2 + offsetX;
+    const centerY = rect.top + rect.height / 2 + offsetY;
 
-        const irisRadius = containerRect.width / 7; // radius of movement
-        const maxDistance = irisRadius - redPupil.offsetWidth / 2;
+    const dx = e.clientX - centerX;
+    const dy = e.clientY - centerY;
 
-        const distance = Math.min(Math.hypot(dx, dy), maxDistance);
+    const angle = Math.atan2(dy, dx);
 
-        const pupilX = centerX + Math.cos(angle) * distance;
-        const pupilY = centerY + Math.sin(angle) * distance;
+    const radius = rect.width / 7;
+    const maxDistance = radius - redPupil.offsetWidth / 2;
 
-        redPupil.style.left = (pupilX - containerRect.left - redPupil.offsetWidth / 2) + 'px';
-        redPupil.style.top = (pupilY - containerRect.top - redPupil.offsetHeight / 2) + 'px';
-        redPupil.style.transform = ''; // remove translate after movement
+    const distance = Math.min(
+        Math.hypot(dx, dy),
+        maxDistance
+    );
+
+    const pupilX = centerX + Math.cos(angle) * distance;
+    const pupilY = centerY + Math.sin(angle) * distance;
+
+    redPupil.style.left =
+        (pupilX - rect.left - redPupil.offsetWidth / 2) + 'px';
+
+    redPupil.style.top =
+        (pupilY - rect.top - redPupil.offsetHeight / 2) + 'px';
+
+    redPupil.style.transform = 'none';
+}
+
+document.addEventListener('mousemove', movePupil);
+
+document.addEventListener('mouseleave', centerPupil);
+
+// Vérification du chargement des images
+document.querySelectorAll('img').forEach(img => {
+    img.addEventListener('error', () => {
+        console.error('Image impossible à charger :', img.src);
     });
+});
 
-    // reset to center when leaving the page
-    document.addEventListener('mouseleave', centerPupil);
 </script>
+
 </body>
 </html>
