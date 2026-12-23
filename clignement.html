@@ -97,8 +97,8 @@ const eyes = [...document.querySelectorAll('.eye')].map((element,i) => {
     wanderX:0, wanderY:0, i
   };
 });
-// CLIGNEMENT : chaque œil cligne toutes les 7 secondes, avec son propre décalage.
-const BLINK_EVERY = 7000, BLINK_HALF = 70, BLINK_CLOSED = 160; // en millisecondes
+// CLIGNEMENT irrégulier : chaque œil tire un nouveau délai après chaque clignement.
+const BLINK_MIN = 2000, BLINK_MAX = 10000, BLINK_HALF = 70, BLINK_CLOSED = 160; // en millisecondes
 const HALF_SRC = 'https://noeguillaud.github.io/weirdthingsoutthere/eye-animated.002.png';
 const CLOSED_SRC = 'https://noeguillaud.github.io/weirdthingsoutthere/eye-animated.003.png';
 [HALF_SRC, CLOSED_SRC].forEach(src => { new Image().src = src; }); // préchargement
@@ -116,7 +116,11 @@ eyes.forEach(({element}) => {
     setTimeout(() => show(HALF_SRC), BLINK_HALF + BLINK_CLOSED);
     setTimeout(() => show(openSrc), 2 * BLINK_HALF + BLINK_CLOSED);
   };
-  setTimeout(() => { blink(); setInterval(blink, BLINK_EVERY); }, rand(0, BLINK_EVERY));
+  const next = delay => setTimeout(() => {
+    blink();
+    next(rand(BLINK_MIN, BLINK_MAX));
+  }, delay);
+  next(rand(0, BLINK_MAX));
 });
 
 let pointerX=-1000, pointerY=-1000, pointerInside=false;
