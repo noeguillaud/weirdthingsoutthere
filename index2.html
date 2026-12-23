@@ -1,151 +1,380 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Eyes Portfolio</title>
-  <style>
-    body {
-      margin: 0;
-      overflow: hidden;
-      background: black;
-      height: 100vh;
-      width: 100vw;
-      position: relative;
-      cursor: none;
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Eyes Portfolio</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #000;
+}
+
+body {
+    position: relative;
+    cursor: none;
+    touch-action: none;
+}
+
+/* YEUX */
+.eye {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 30px;
+    height: auto;
+
+    pointer-events: none;
+    user-select: none;
+
+    transform: translate3d(0, 0, 0);
+    transform-origin: center;
+
+    will-change: transform, scale, rotate;
+}
+
+/* DÉFORMATION */
+.eye.distort {
+    animation: distort 0.5s ease-out;
+}
+
+@keyframes distort {
+    0% {
+        scale: 1.05 0.95;
+        rotate: 1deg;
     }
 
-    .eye {
-      position: absolute;
-      left: 0;
-      top: 0;
-      pointer-events: none;
-      will-change: translate;
+    50% {
+        scale: 0.95 1.05;
+        rotate: -1deg;
     }
 
-    .distort {
-      animation: distort 0.5s ease;
+    100% {
+        scale: 1 1;
+        rotate: 0deg;
     }
+}
 
-    @keyframes distort {
-      0%   { transform: scale(1.05, 0.95) rotate(1deg); }
-      50%  { transform: scale(0.95, 1.05) rotate(-1deg); }
-      100% { transform: scale(1, 1) rotate(0); }
-    }
+/* CONTRÔLEUR */
+#controller {
+    position: absolute;
+    left: 0;
+    top: 0;
 
-    #controller {
-      position: absolute;
-      left: 0;
-      top: 0;
-      width: 100px;
-      height: 100px;
-      margin: -50px 0 0 -50px;
-      pointer-events: none;
-      will-change: translate;
+    width: 100px;
+    height: 100px;
+
+    margin: -50px 0 0 -50px;
+
+    pointer-events: none;
+    user-select: none;
+
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .eye.distort {
+        animation: none;
     }
-  </style>
+}
+</style>
 </head>
+
 <body>
-  <img id="controller" src="https://noeguillaud.github.io/weirdthingsoutthere/trim.8B6A88C9-6E86-42F9-965C-3B316617C869.GIF" alt="controller" />
 
-  <script>
-    const numEyes = 100;
-    const eyes = [];
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-    const centerX = W / 2;
-    const centerY = H / 2;
+<img
+    id="controller"
+    src="https://noeguillaud.github.io/weirdthingsoutthere/trim.8B6A88C9-6E86-42F9-965C-3B316617C869.GIF"
+    alt="Controller"
+    draggable="false"
+>
 
-    for (let i = 0; i < numEyes; i++) {
-      const img = document.createElement("img");
-      img.src = "https://noeguillaud.github.io/weirdthingsoutthere/eyes.png";
-      img.className = "eye";
-      img.decoding = "async";
+<script>
 
-      const size = 15 + Math.random() * 45;
-      img.style.width = size + "px";
+// ========================================
+// CONFIGURATION
+// ========================================
 
-      const x = centerX + (Math.random() - 0.5) * 300;
-      const y = centerY + (Math.random() - 0.5) * 220;
-      img.style.translate = x + "px " + y + "px";
-      document.body.appendChild(img);
+const CONFIG = {
+    numEyes: 100,
 
-      eyes.push({
-        el: img, x, y, size,
+    minSize: 15,
+    maxSize: 60,
+
+    interactionRadius: 100,
+    interactionForce: 0.08,
+
+    gravity: 0.01,
+    friction: 0.99,
+
+    freeNoise: 0.01,
+    normalNoise: 0.005,
+
+    bounce: 0.5,
+
+    controllerSize: 100
+};
+
+// ========================================
+// INITIALISATION
+// ========================================
+
+const controller = document.getElementById("controller");
+
+const eyes = [];
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+
+let pointerX = W / 2;
+let pointerY = H / 2;
+
+let lastTime = 0;
+
+const R2 = CONFIG.interactionRadius ** 2;
+
+// ========================================
+// CRÉATION DES YEUX
+// ========================================
+
+const fragment = document.createDocumentFragment();
+
+for (let i = 0; i < CONFIG.numEyes; i++) {
+
+    const img = document.createElement("img");
+
+    img.src = "https://noeguillaud.github.io/weirdthingsoutthere/eyes.png";
+    img.className = "eye";
+    img.decoding = "async";
+    img.draggable = false;
+
+    const size =
+        CONFIG.minSize +
+        Math.random() * (CONFIG.maxSize - CONFIG.minSize);
+
+    const x = W / 2 + (Math.random() - 0.5) * 300;
+    const y = H / 2 + (Math.random() - 0.5) * 220;
+
+    img.style.width = size + "px";
+
+    fragment.appendChild(img);
+
+    eyes.push({
+        el: img,
+
+        x,
+        y,
+        size,
+
         vx: (Math.random() - 0.5) * 0.2,
         vy: (Math.random() - 0.5) * 0.2,
+
         free: false
-      });
+    });
+}
+
+document.body.appendChild(fragment);
+
+// ========================================
+// GESTION DU POINTEUR
+// ========================================
+
+document.addEventListener("pointermove", (e) => {
+
+    pointerX = e.clientX;
+    pointerY = e.clientY;
+
+}, { passive: true });
+
+// Position initiale du contrôleur
+controller.style.transform =
+    `translate3d(${pointerX}px, ${pointerY}px, 0)`;
+
+// ========================================
+// FIN DE LA DÉFORMATION
+// ========================================
+
+document.body.addEventListener("animationend", (e) => {
+
+    if (e.target.classList.contains("eye")) {
+        e.target.classList.remove("distort");
     }
 
-    // Un seul écouteur pour tous les yeux (animationend remonte dans le DOM)
-    document.body.addEventListener("animationend", (e) => {
-      e.target.classList.remove("distort");
-    });
+});
 
-    const controller = document.getElementById("controller");
-    let pointerX = centerX;
-    let pointerY = centerY;
+// ========================================
+// REDIMENSIONNEMENT
+// ========================================
 
-    document.addEventListener("mousemove", (e) => {
-      pointerX = e.clientX;
-      pointerY = e.clientY;
-    });
+window.addEventListener("resize", () => {
 
-    document.addEventListener("touchmove", (e) => {
-      if (e.touches.length > 0) {
-        pointerX = e.touches[0].clientX;
-        pointerY = e.touches[0].clientY;
-      }
-    }, { passive: true });
+    W = window.innerWidth;
+    H = window.innerHeight;
 
-    const R2 = 100 * 100;
+});
 
-    function update() {
-      // Le contrôleur est déplacé une seule fois par frame
-      controller.style.translate = pointerX + "px " + pointerY + "px";
+// ========================================
+// ANIMATION PRINCIPALE
+// ========================================
 
-      for (const eye of eyes) {
+function update(timestamp) {
+
+    // Normalisation du temps :
+    // 1 = une frame à 60 FPS
+
+    const dt = lastTime
+        ? Math.min((timestamp - lastTime) / 16.667, 2)
+        : 1;
+
+    lastTime = timestamp;
+
+    // Déplacement du contrôleur
+    controller.style.transform =
+        `translate3d(${pointerX}px, ${pointerY}px, 0)`;
+
+    // Parcours des yeux
+    for (const eye of eyes) {
+
         const dx = eye.x - pointerX;
         const dy = eye.y - pointerY;
+
         const d2 = dx * dx + dy * dy;
 
+        // --------------------------------
+        // INTERACTION AVEC LE POINTEUR
+        // --------------------------------
+
         if (d2 < R2) {
-          eye.free = true;
-          const dist = Math.sqrt(d2);
-          const angle = Math.atan2(dy, dx);
-          const force = (100 - dist) * 0.08;
-          eye.vx += Math.cos(angle) * force;
-          eye.vy += Math.sin(angle) * force;
-          eye.el.classList.add("distort");
+
+            eye.free = true;
+
+            const dist = Math.sqrt(d2);
+            const angle = Math.atan2(dy, dx);
+
+            const force =
+                (CONFIG.interactionRadius - dist) *
+                CONFIG.interactionForce;
+
+            eye.vx += Math.cos(angle) * force * dt;
+            eye.vy += Math.sin(angle) * force * dt;
+
+            // Déclenchement unique de la déformation
+            if (!eye.el.classList.contains("distort")) {
+                eye.el.classList.add("distort");
+            }
         }
+
+        // --------------------------------
+        // MOUVEMENT NATUREL
+        // --------------------------------
 
         if (eye.free) {
-          eye.vy += 0.01;
-          eye.vx += (Math.random() - 0.5) * 0.01;
+
+            eye.vy += CONFIG.gravity * dt;
+
+            eye.vx +=
+                (Math.random() - 0.5) *
+                CONFIG.freeNoise * dt;
+
         } else {
-          eye.vx += (Math.random() - 0.5) * 0.005;
-          eye.vy += (Math.random() - 0.5) * 0.005;
+
+            eye.vx +=
+                (Math.random() - 0.5) *
+                CONFIG.normalNoise * dt;
+
+            eye.vy +=
+                (Math.random() - 0.5) *
+                CONFIG.normalNoise * dt;
         }
 
-        eye.x += eye.vx;
-        eye.y += eye.vy;
+        // --------------------------------
+        // POSITION
+        // --------------------------------
 
-        if (eye.x <= 0) { eye.x = 0; eye.vx *= -0.5; }
-        if (eye.y <= 0) { eye.y = 0; eye.vy *= -0.5; }
-        if (eye.x + eye.size >= W) { eye.x = W - eye.size; eye.vx *= -0.5; }
-        if (eye.y + eye.size >= H) { eye.y = H - eye.size; eye.vy *= -0.5; }
+        eye.x += eye.vx * dt;
+        eye.y += eye.vy * dt;
 
-        eye.vx *= 0.99;
-        eye.vy *= 0.99;
+        // --------------------------------
+        // COLLISIONS AVEC LES BORDS
+        // --------------------------------
 
-        eye.el.style.translate = eye.x + "px " + eye.y + "px";
-      }
+        if (eye.x <= 0) {
 
-      requestAnimationFrame(update);
+            eye.x = 0;
+            eye.vx *= -CONFIG.bounce;
+
+        }
+
+        if (eye.y <= 0) {
+
+            eye.y = 0;
+            eye.vy *= -CONFIG.bounce;
+
+        }
+
+        if (eye.x + eye.size >= W) {
+
+            eye.x = W - eye.size;
+            eye.vx *= -CONFIG.bounce;
+
+        }
+
+        if (eye.y + eye.size >= H) {
+
+            eye.y = H - eye.size;
+            eye.vy *= -CONFIG.bounce;
+
+        }
+
+        // --------------------------------
+        // FRICTION
+        // --------------------------------
+
+        const friction = Math.pow(CONFIG.friction, dt);
+
+        eye.vx *= friction;
+        eye.vy *= friction;
+
+        // --------------------------------
+        // RENDU GPU
+        // --------------------------------
+
+        eye.el.style.transform =
+            `translate3d(${eye.x}px, ${eye.y}px, 0)`;
     }
 
-    update();
-  </script>
+    requestAnimationFrame(update);
+}
+
+// ========================================
+// LANCEMENT
+// ========================================
+
+requestAnimationFrame(update);
+
+// ========================================
+// ERREURS DE CHARGEMENT
+// ========================================
+
+document.querySelectorAll("img").forEach(img => {
+
+    img.addEventListener("error", () => {
+        console.error("Image impossible à charger :", img.src);
+    });
+
+});
+
+</script>
+
 </body>
 </html>
