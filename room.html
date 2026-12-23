@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Les yeux dans le noir</title>
+<style>
+html, body { width:100%; height:100%; margin:0; background:#000; overflow:hidden; }
+canvas { display:block; width:100%; height:100%; touch-action:none; cursor:crosshair; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Des yeux s'ouvrent dans le noir quand le pointeur ne bouge plus"></canvas>
+<script>
+const BASE = "https://noeguillaud.github.io/weirdthingsoutthere/";
+const SOURCES = [
+  BASE + "eye-animated.003.png",   // fermé
+  BASE + "eye-animated.002.png",   // mi-fermé
+  BASE + "eye-animated.001.png"    // ouvert
+];
+
+// ---------- RÉGLAGES ----------
+const COUNT      = 90;   // nombre d'yeux maximum
+const WAKE_TIME  = 9;     // secondes d'immobilité pour que tous s'ouvrent
+const SHY_RADIUS = 220;   // distance à laquelle un geste les fait se fermer
+
+const BLINK_STEP   = 0.07;       // durée de l'image mi-fermée pendant un clignement (s)
+const BLINK_CLOSED = 0.16;       // durée demandée pour l'œil fermé
+const OPEN_MIN = 2.5, OPEN_MAX = 7;  // temps ouvert entre deux clignements (s)
+const GONE_DELAY = 0.35;         // l'œil reste fermé avant de disparaître (s)
+
+// ---------- IMAGES ----------
+// Versions réduites pré-calculées : plus net et plus fluide quand les yeux sont petits
+function mipmaps(source) {
+  return [512, 256, 128, 64, 24].map(size => {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const w = source.naturalWidth || source.width;
+    const h = source.naturalHeight || source.height;
+    const k = Math.min(size / w, size / h);   // équivalent de object-fit: contain
+    c.getContext("2d").drawImage(source, (size - w*k)/2, (size - h*k)/2, w*k, h*k);
+    return c;
+  });
+}
+const pick = (maps, px) => px > 256 ? maps[0] : px > 128 ? maps[1] : px > 64 ? maps[2] : px > 24 ? maps[3] : maps[4];
+
+function load(src, done) {
+  const img = new Image();
+  img.crossOrigin = "anonymous";   // nécessaire pour l'effet incurvé
+  img.onload = () => done(mipmaps(img));
+  img.onerror = () => {
+    console.error("Image impossible à charger :", src);
+    const msg = document.createElement("p");
+    msg.style.cssText = "position:fixed;left:16px;right:16px;bottom:16px;margin:4px;color:#fff;font:14px sans-serif;word-break:break-all;" +
+                        "transform:translateY(" + (-24 * document.querySelectorAll("p").length) + "px)";
+    msg.textContent = "Image impossible à charger : " + src;
+    document.body.appendChild(msg);
+  };
+  img.src = src;
+}
+const frames = [];
+SOURCES.forEach((src, i) => load(src, m => frames[i] = m));
+
+// ---------- SCÈNE ----------
+const canvas = document.getElementById("scene");
+const MAX_PIXELS = 1600000;   // baisser si ça saccade encore
+const FPS = 30;                // images par seconde
+const buffer = document.createElement("canvas");   // la scène est dessinée ici
+const ctx = buffer.getContext("2d", { alpha: false });
+let W, H, eyes = [];
+
+function build() {
+  // limite le nombre de pixels calculés, surtout sur les grands écrans et les Retina
+  const dpr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / (innerWidth * innerHeight)));
+  const sharp = dpr;
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  buffer.width = W * sharp; buffer.height = H * sharp;
+  ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
+
+  // placement au hasard, sans chevauchement
+  eyes = [];
+  const unit = Math.min(W, H);
+  for (let i = 0; i < 6000 && eyes.length < COUNT; i++) {
+    const d = unit * (0.07 + Math.pow(Math.random(), 2.5) * 0.24);
+    const x = Math.random() * W, y = Math.random() * H;
+    if (eyes.some(e => Math.hypot(e.x - x, (e.y - y) / 0.75) < (e.d + d) * 0.52)) continue;
+    eyes.push({ x, y, d,
+      wake: Math.random(),                        // moment où il ose s'ouvrir
+      tilt: (Math.random() - 0.5) * 0.35,
+      stage: 0,          // 0 disparu, 1 fermé, 2 mi-fermé, 3 ouvert
+      since: 0,          // moment du dernier changement d'image
+      blinkAt: 0, blinkEnd: 0 });
+  }
+}
+addEventListener("resize", build);
+build();
+
+// ---------- COURBURE (fish-eye inversé) ----------
+const COURBURE = 0.26;          // 0 = plat, 0.35 = très incurvé
+const COTES = 0.85, HAUT_BAS = 0.25;   // poids de la courbure selon la direction
+
+const view = canvas.getContext("webgl");
+const flat = view ? null : canvas.getContext("2d");   // secours sans WebGL : image plate
+
+if (view) {
+  const gl = view;
+  const shader = (type, code) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, code); gl.compileShader(s);
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER,
+    "attribute vec2 a; varying vec2 p; void main(){ p = a; gl_Position = vec4(a, 0.0, 1.0); }"));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER,
+    "precision mediump float; varying vec2 p; uniform sampler2D t; uniform vec3 k;" +
+    "void main(){ float f = 1.0 - k.x * (k.y * p.x * p.x + k.z * p.y * p.y);" +
+    "gl_FragColor = texture2D(t, p * f * 0.5 + 0.5); }"));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const a = gl.getAttribLocation(prog, "a");
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform3f(gl.getUniformLocation(prog, "k"), COURBURE, COTES, HAUT_BAS);
+
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+}
+
+// Affiche la scène à travers la « lentille »
+function lens() {
+  if (!view) { flat.drawImage(buffer, 0, 0, canvas.width, canvas.height); return; }
+  view.viewport(0, 0, canvas.width, canvas.height);
+  view.texImage2D(view.TEXTURE_2D, 0, view.RGB, view.RGB, view.UNSIGNED_BYTE, buffer);
+  view.drawArrays(view.TRIANGLE_STRIP, 0, 4);
+}
+
+// Même déformation pour le pointeur, pour qu'il agisse bien là où tu le vois
+function curve(cx, cy) {
+  if (!view) return { x: cx, y: cy };
+  const x = cx / innerWidth * 2 - 1, y = cy / innerHeight * 2 - 1;
+  const f = 1 - COURBURE * (COTES * x * x + HAUT_BAS * y * y);
+  return { x: (x * f + 1) / 2 * innerWidth, y: (y * f + 1) / 2 * innerHeight };
+}
+
+// ---------- POINTEUR ----------
+const pointer = { x: 0, y: 0, active: false };
+let calm = 0.15, agitation = 0, stare = 0;
+
+function move(e) {
+  const q = curve(e.clientX, e.clientY);
+  if (pointer.active) agitation = Math.min(1, agitation + Math.hypot(q.x - pointer.x, q.y - pointer.y) / 250);
+  pointer.x = q.x; pointer.y = q.y; pointer.active = true;
+}
+canvas.addEventListener("pointermove", move);
+canvas.addEventListener("pointerdown", e => { move(e); stare = 2.5; });   // tous te fixent
+document.documentElement.addEventListener("pointerleave", () => pointer.active = false);
+
+// ---------- ANIMATION ----------
+let last = performance.now();
+const nextOpen = () => OPEN_MIN + Math.random() * (OPEN_MAX - OPEN_MIN);
+
+function frame(now) {
+  if (now - last < 1000 / FPS - 4) { requestAnimationFrame(frame); return; }
+  const dt = Math.min((now - last) / 1000, 0.05);
+  const t = now / 1000;
+  last = now;
+  requestAnimationFrame(frame);
+  if (frames.filter(Boolean).length < SOURCES.length) return;
+
+  agitation *= Math.exp(-2.5 * dt);
+  stare = Math.max(0, stare - dt);
+  calm = Math.max(0.08, Math.min(1, calm + (agitation < 0.08 ? dt / WAKE_TIME : -dt * agitation)));
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+
+  for (const e of eyes) {
+    const dist = pointer.active ? Math.hypot(pointer.x - e.x, pointer.y - e.y) : Infinity;
+    const shy = dist < SHY_RADIUS && agitation > 0.15;
+    const awake = stare > 0 || (calm >= e.wake && !shy);
+
+    let target = awake ? 3 : 0;
+
+    // clignement : chaque œil a son propre rythme
+    if (awake && e.stage === 3 && t >= e.blinkAt) {
+      e.blinkEnd = t + BLINK_STEP * 2 + BLINK_CLOSED;
+      e.blinkAt = e.blinkEnd + nextOpen();
+    }
+    if (awake && t < e.blinkEnd - BLINK_STEP) target = 1;
+
+    // on passe toujours par les images dans l'ordre
+    if (target !== e.stage) {
+      const opening = target > e.stage;
+      let wait = BLINK_STEP;
+      if (e.stage === 1) wait = opening ? BLINK_CLOSED : GONE_DELAY;
+      if (e.stage === 0) wait = 0;
+      if (t - e.since >= wait) {
+        e.stage += opening ? 1 : -1;
+        e.since = t;
+        // en se rouvrant, il repart avec un décalage au hasard
+        if (opening && e.stage === 3 && t > e.blinkEnd) e.blinkAt = t + Math.random() * OPEN_MAX;
+      }
+    }
+
+    if (e.stage === 0) continue;               // disparu : aucune image
+
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e.tilt);
+    ctx.drawImage(pick(frames[e.stage - 1], e.d), -e.d/2, -e.d/2, e.d, e.d);
+    ctx.restore();
+  }
+  lens();
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

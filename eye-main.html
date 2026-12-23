@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Eye Follows Pointer</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: #000;
+    overflow: hidden;
+}
+
+body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+#eye-container {
+    position: relative;
+    width: 400px;
+    height: 400px;
+    max-width: 100vw;
+    max-height: 100vw;
+}
+
+#white-eye {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+}
+
+#red-pupil {
+    position: absolute;
+    width: 65px;
+    height: 65px;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+
+    left: 0;
+    top: 0;
+
+    transform: translate3d(
+        calc(200px - 50%),
+        calc(210px - 50%),
+        0
+    );
+
+    will-change: transform;
+}
+
+/* Respect des préférences de mouvement */
+@media (prefers-reduced-motion: reduce) {
+    #red-pupil {
+        will-change: auto;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="eye-container">
+
+    <img
+        id="white-eye"
+        src="https://noeguillaud.github.io/weirdthingsoutthere/eye.png"
+        alt="Eye"
+        draggable="false"
+    >
+
+    <img
+        id="red-pupil"
+        src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png"
+        alt=""
+        draggable="false"
+    >
+
+</div>
+
+<script>
+
+const eye = document.getElementById('eye-container');
+const pupil = document.getElementById('red-pupil');
+const whiteEye = document.getElementById('white-eye');
+
+// CONFIGURATION
+const PUPIL_SIZE = 65;
+const OFFSET_X = 0;
+const OFFSET_Y = 10;
+
+// Vitesse d'interpolation
+const SMOOTHING = 0.12;
+
+// CLIGNEMENT
+const BLINK_EVERY = 7000;    // un clignement toutes les 7 secondes
+const BLINK_HALF = 70;       // durée de l'image mi-fermée (ms)
+const BLINK_CLOSED = 160;    // durée de l'image fermée (ms)
+
+const OPEN_SRC = whiteEye.src;
+const HALF_SRC = 'https://noeguillaud.github.io/weirdthingsoutthere/eye-animated.002.png';
+const CLOSED_SRC = 'https://noeguillaud.github.io/weirdthingsoutthere/eye-animated.003.png';
+
+// Préchargement, pour éviter un flash au premier clignement
+[HALF_SRC, CLOSED_SRC].forEach(src => { new Image().src = src; });
+
+function showFrame(src) {
+    whiteEye.src = src;
+    // La pupille mobile n'apparaît que sur l'œil ouvert
+    pupil.style.visibility = src === OPEN_SRC ? 'visible' : 'hidden';
+}
+
+function blink() {
+    showFrame(HALF_SRC);
+    setTimeout(() => showFrame(CLOSED_SRC), BLINK_HALF);
+    setTimeout(() => showFrame(HALF_SRC), BLINK_HALF + BLINK_CLOSED);
+    setTimeout(() => showFrame(OPEN_SRC), 2 * BLINK_HALF + BLINK_CLOSED);
+}
+
+setInterval(blink, BLINK_EVERY);
+
+// Positions
+let targetX = 0;
+let targetY = 0;
+
+let currentX = 0;
+let currentY = 0;
+
+// Centre de l'œil
+function getEyeCenter() {
+    const rect = eye.getBoundingClientRect();
+
+    return {
+        rect,
+        x: rect.width / 2 + OFFSET_X,
+        y: rect.height / 2 + OFFSET_Y
+    };
+}
+
+// Position cible de la pupille
+function movePupil(event) {
+
+    const { rect, x, y } = getEyeCenter();
+
+    const mouseX = event.clientX - rect.left;
+    const mouseY = event.clientY - rect.top;
+
+    const dx = mouseX - x;
+    const dy = mouseY - y;
+
+    const angle = Math.atan2(dy, dx);
+
+    const maxDistance =
+        rect.width / 7 - PUPIL_SIZE / 2;
+
+    const distance = Math.min(
+        Math.hypot(dx, dy),
+        maxDistance
+    );
+
+    targetX = Math.cos(angle) * distance;
+    targetY = Math.sin(angle) * distance;
+}
+
+// Animation fluide
+function animate() {
+
+    currentX += (targetX - currentX) * SMOOTHING;
+    currentY += (targetY - currentY) * SMOOTHING;
+
+    const { rect } = getEyeCenter();
+
+    const x = rect.width / 2 + OFFSET_X + currentX;
+    const y = rect.height / 2 + OFFSET_Y + currentY;
+
+    pupil.style.transform = `
+        translate3d(
+            ${x - PUPIL_SIZE / 2}px,
+            ${y - PUPIL_SIZE / 2}px,
+            0
+        )
+    `;
+
+    requestAnimationFrame(animate);
+}
+
+// Événements
+document.addEventListener('pointermove', movePupil);
+
+document.addEventListener('pointerleave', () => {
+    targetX = 0;
+    targetY = 0;
+});
+
+// Gestion du redimensionnement
+window.addEventListener('resize', () => {
+    targetX = 0;
+    targetY = 0;
+});
+
+// Vérification des images
+document.querySelectorAll('img').forEach(img => {
+    img.addEventListener('error', () => {
+        console.error('Image impossible à charger :', img.src);
+    });
+});
+
+// Initialisation
+animate();
+
+</script>
+
+</body>
+</html>
