@@ -5,13 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Eyes — Swarm composition</title>
 <style>
+:root {
+  --spread:1.7;  /* écartement autour du centre (1 = avant) */
+  --grow:1.5;    /* taille des yeux (1 = avant) */
+}
 * { box-sizing: border-box; }
 html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#000; }
 body { cursor:default; }
 .stage { position:relative; width:100vw; height:100vh; height:100svh; overflow:hidden; background:#000; }
 .eye {
-  position:absolute; left:var(--x); top:var(--y);
-  width:clamp(12px, var(--size), 210px); aspect-ratio:1;
+  position:absolute;
+  left:calc(50% + (var(--x) - 50%) * var(--spread));
+  top:calc(50% + (var(--y) - 50%) * var(--spread));
+  width:clamp(12px, calc(var(--size) * var(--grow)), 320px); aspect-ratio:1;
   transform:translate(-50%,-50%); z-index:var(--z,1); pointer-events:none;
 }
 .eye-shell { position:absolute; inset:0; will-change:transform; }
@@ -29,7 +35,7 @@ body { cursor:default; }
 }
 /* Pendant le clignement, la pupille est masquée. */
 .eye.blink .pupil-window { visibility:hidden; }
-@media (max-width:600px) { .eye { width:clamp(10px, var(--size), 29vw); } }
+@media (max-width:600px) { .eye { width:clamp(10px, calc(var(--size) * var(--grow)), 36vw); } }
 </style>
 </head>
 <body>
@@ -119,7 +125,9 @@ let lastPointerX=pointerX, lastPointerY=pointerY, pointerVX=0, pointerVY=0;
 
 stage.addEventListener('pointermove', e => {
   const r=stageRect();
-  pointerX=e.clientX-r.left; pointerY=e.clientY-r.top; pointerInside=true;
+  pointerX=e.clientX-r.left; pointerY=e.clientY-r.top;
+  if(!pointerInside){ lastPointerX=pointerX; lastPointerY=pointerY; } // pas de fausse vitesse à l'entrée
+  pointerInside=true;
   pointerVX=pointerX-lastPointerX; pointerVY=pointerY-lastPointerY;
   lastPointerX=pointerX; lastPointerY=pointerY;
   // Le premier œil rencontré s'accroche : c'est l'œil entier qui est entraîné.
@@ -146,6 +154,7 @@ stage.addEventListener('pointerleave',()=>{
 
 function animate(time){
   const sr=stageRect();
+  pointerVX*=0.9; pointerVY*=0.9; // l'élan s'éteint quand la souris s'arrête
   const selected=grabbedEye>=0 && pointerInside ? eyes[grabbedEye] : null;
   const swarmX=selected ? pointerX-(selected.baseX-sr.left) : pointerX-sr.width/2;
   const swarmY=selected ? pointerY-(selected.baseY-sr.top) : pointerY-sr.height/2;
@@ -167,8 +176,8 @@ function animate(time){
         const inertiaY=pointerVY*rand(1.5,4.5)*eye.weight;
         const leadX=swarmX*eye.weight + delayX + inertiaX;
         const leadY=swarmY*eye.weight + delayY + inertiaY;
-        eye.targetMoveX=clamp(leadX,-sr.width*0.28,sr.width*0.28);
-        eye.targetMoveY=clamp(leadY,-sr.height*0.28,sr.height*0.28);
+        eye.targetMoveX=clamp(leadX,-sr.width*0.08,sr.width*0.08);
+        eye.targetMoveY=clamp(leadY,-sr.height*0.08,sr.height*0.08);
       }
       // Regard très mobile, avec une légère confusion indépendante.
       const pupilReach=eye.size*0.063;
