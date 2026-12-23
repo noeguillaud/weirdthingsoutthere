@@ -40,6 +40,7 @@ body {
     height: 100%;
     object-fit: contain;
     pointer-events: none;
+    user-select: none;
 }
 
 #red-pupil {
@@ -48,11 +49,26 @@ body {
     height: 65px;
     object-fit: contain;
     pointer-events: none;
-    left: 50%;
-    top: calc(50% + 10px);
-    transform: translate(-50%, -50%);
+    user-select: none;
+
+    left: 0;
+    top: 0;
+
+    transform: translate3d(
+        calc(200px - 50%),
+        calc(210px - 50%),
+        0
+    );
+
+    will-change: transform;
 }
 
+/* Respect des préférences de mouvement */
+@media (prefers-reduced-motion: reduce) {
+    #red-pupil {
+        will-change: auto;
+    }
+}
 </style>
 </head>
 
@@ -64,72 +80,119 @@ body {
         id="white-eye"
         src="https://noeguillaud.github.io/weirdthingsoutthere/eye/eye.png"
         alt="Eye"
+        draggable="false"
     >
 
     <img
         id="red-pupil"
         src="https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png"
         alt=""
+        draggable="false"
     >
 
 </div>
 
 <script>
 
-const eyeContainer = document.getElementById('eye-container');
-const redPupil = document.getElementById('red-pupil');
+const eye = document.getElementById('eye-container');
+const pupil = document.getElementById('red-pupil');
 
-const offsetX = 0;
-const offsetY = 10;
+// CONFIGURATION
+const PUPIL_SIZE = 65;
+const OFFSET_X = 0;
+const OFFSET_Y = 10;
 
-function centerPupil() {
-    redPupil.style.left = '50%';
-    redPupil.style.top = 'calc(50% + 10px)';
-    redPupil.style.transform = 'translate(-50%, -50%)';
+// Vitesse d'interpolation
+const SMOOTHING = 0.12;
+
+// Positions
+let targetX = 0;
+let targetY = 0;
+
+let currentX = 0;
+let currentY = 0;
+
+// Centre de l'œil
+function getEyeCenter() {
+    const rect = eye.getBoundingClientRect();
+
+    return {
+        rect,
+        x: rect.width / 2 + OFFSET_X,
+        y: rect.height / 2 + OFFSET_Y
+    };
 }
 
-function movePupil(e) {
+// Position cible de la pupille
+function movePupil(event) {
 
-    const rect = eyeContainer.getBoundingClientRect();
+    const { rect, x, y } = getEyeCenter();
 
-    const centerX = rect.left + rect.width / 2 + offsetX;
-    const centerY = rect.top + rect.height / 2 + offsetY;
+    const mouseX = event.clientX - rect.left;
+    const mouseY = event.clientY - rect.top;
 
-    const dx = e.clientX - centerX;
-    const dy = e.clientY - centerY;
+    const dx = mouseX - x;
+    const dy = mouseY - y;
 
     const angle = Math.atan2(dy, dx);
 
-    const radius = rect.width / 7;
-    const maxDistance = radius - redPupil.offsetWidth / 2;
+    const maxDistance =
+        rect.width / 7 - PUPIL_SIZE / 2;
 
     const distance = Math.min(
         Math.hypot(dx, dy),
         maxDistance
     );
 
-    const pupilX = centerX + Math.cos(angle) * distance;
-    const pupilY = centerY + Math.sin(angle) * distance;
-
-    redPupil.style.left =
-        (pupilX - rect.left - redPupil.offsetWidth / 2) + 'px';
-
-    redPupil.style.top =
-        (pupilY - rect.top - redPupil.offsetHeight / 2) + 'px';
-
-    redPupil.style.transform = 'none';
+    targetX = Math.cos(angle) * distance;
+    targetY = Math.sin(angle) * distance;
 }
 
-document.addEventListener('mousemove', movePupil);
+// Animation fluide
+function animate() {
 
-document.addEventListener('mouseleave', centerPupil);
+    currentX += (targetX - currentX) * SMOOTHING;
+    currentY += (targetY - currentY) * SMOOTHING;
 
-// Vérification du chargement des images
+    const { rect } = getEyeCenter();
+
+    const x = rect.width / 2 + OFFSET_X + currentX;
+    const y = rect.height / 2 + OFFSET_Y + currentY;
+
+    pupil.style.transform = `
+        translate3d(
+            ${x - PUPIL_SIZE / 2}px,
+            ${y - PUPIL_SIZE / 2}px,
+            0
+        )
+    `;
+
+    requestAnimationFrame(animate);
+}
+
+// Événements
+document.addEventListener('pointermove', movePupil);
+
+document.addEventListener('pointerleave', () => {
+    targetX = 0;
+    targetY = 0;
+});
+
+// Gestion du redimensionnement
+window.addEventListener('resize', () => {
+    targetX = 0;
+    targetY = 0;
+});
+
+// Vérification des images
 document.querySelectorAll('img').forEach(img => {
     img.addEventListener('error', () => {
         console.error('Image impossible à charger :', img.src);
     });
 });
+
+// Initialisation
+animate();
 
 </script>
 
