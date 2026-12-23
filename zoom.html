@@ -18,7 +18,7 @@ canvas { display:block; width:100%; height:100%; touch-action:none; cursor:cross
 const EYE_SRC   = "https://noeguillaud.github.io/weirdthingsoutthere/eye.png";
 const PUPIL_SRC = "https://noeguillaud.github.io/weirdthingsoutthere/eye/red.png";
 
-const PER_RING   = 12;          // yeux par anneau
+const PER_RING   = 10;          // yeux par anneau
 const RING_RATIO = 0.73;        // rapport de taille entre deux anneaux
 const EYE_SCALE  = 0.85;        // taille des yeux (plus petit = plus de noir)
 let   speed      = 0.18;        // anneaux par seconde (molette pour changer)
@@ -50,10 +50,26 @@ function rand(n, j, salt) {
   return v - Math.floor(v);
 }
 
+// ---------- CLIGNEMENT ----------
+const HALF_SRC   = "https://noeguillaud.github.io/weirdthingsoutthere/eye-animated.002.png";
+const CLOSED_SRC = "https://noeguillaud.github.io/weirdthingsoutthere/eye-animated.003.png";
+const BLINK_HALF = 0.07, BLINK_CLOSED = 0.16;   // durées en secondes
+const BLINK_MIN = 3, BLINK_MAX = 8;             // temps entre deux clignements
+
+// 0 = ouvert, 1 = mi-fermé, 2 = fermé. Chaque œil a son rythme et son décalage
+function blinkState(n, j, seconds) {
+  const period = BLINK_MIN + rand(n, j, 7) * (BLINK_MAX - BLINK_MIN);
+  const t = (seconds + rand(n, j, 8) * period) % period;
+  if (t < BLINK_HALF) return 1;
+  if (t < BLINK_HALF + BLINK_CLOSED) return 2;
+  if (t < 2 * BLINK_HALF + BLINK_CLOSED) return 1;
+  return 0;
+}
+
 // ---------- IMAGES ----------
 // Versions réduites pré-calculées : plus net et plus fluide quand les yeux sont petits
 function mipmaps(source) {
-  return [1024, 512, 192, 64, 24].map(size => {
+  return [512, 256, 128, 64, 24].map(size => {
     const c = document.createElement("canvas");
     c.width = c.height = size;
     const w = source.naturalWidth || source.width;
@@ -63,11 +79,12 @@ function mipmaps(source) {
     return c;
   });
 }
-const pick = (maps, px) => px > 512 ? maps[0] : px > 192 ? maps[1] : px > 64 ? maps[2] : px > 24 ? maps[3] : maps[4];
+const pick = (maps, px) => px > 256 ? maps[0] : px > 128 ? maps[1] : px > 64 ? maps[2] : px > 24 ? maps[3] : maps[4];
 
-let eyeMaps = null, pupilMaps = null;
+let eyeMaps = null, pupilMaps = null, halfMaps = null, closedMaps = null;
 function load(src, done) {
   const img = new Image();
+  img.crossOrigin = "anonymous";   // nécessaire pour l'effet incurvé
   img.onload = () => done(mipmaps(img));
   img.onerror = () => {
     console.error("Image impossible à charger :", src);
@@ -81,28 +98,89 @@ function load(src, done) {
 }
 load(EYE_SRC, m => eyeMaps = m);
 load(PUPIL_SRC, m => pupilMaps = m);
+load(HALF_SRC, m => halfMaps = m);
+load(CLOSED_SRC, m => closedMaps = m);
 
 // ---------- SCÈNE ----------
 const canvas = document.getElementById("scene");
-const ctx = canvas.getContext("2d");
+const MAX_PIXELS = 1600000;   // baisser si ça saccade encore
+const FPS = 30;                // images par seconde
+const buffer = document.createElement("canvas");   // la scène est dessinée ici
+const ctx = buffer.getContext("2d", { alpha: false });
 let W, H;
 
 function resize() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  // limite le nombre de pixels calculés, surtout sur les grands écrans et les Retina
+  const dpr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / (innerWidth * innerHeight)));
+  const sharp = dpr;
   W = innerWidth; H = innerHeight;
   canvas.width = W * dpr; canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  buffer.width = W * sharp; buffer.height = H * sharp;
+  ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
 }
 addEventListener("resize", resize);
 resize();
+
+// ---------- COURBURE (fish-eye inversé) ----------
+const COURBURE = 0.26;          // 0 = plat, 0.35 = très incurvé
+const COTES = 0.85, HAUT_BAS = 0.25;   // poids de la courbure selon la direction
+
+const view = canvas.getContext("webgl");
+const flat = view ? null : canvas.getContext("2d");   // secours sans WebGL : image plate
+
+if (view) {
+  const gl = view;
+  const shader = (type, code) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, code); gl.compileShader(s);
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER,
+    "attribute vec2 a; varying vec2 p; void main(){ p = a; gl_Position = vec4(a, 0.0, 1.0); }"));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER,
+    "precision mediump float; varying vec2 p; uniform sampler2D t; uniform vec3 k;" +
+    "void main(){ float f = 1.0 - k.x * (k.y * p.x * p.x + k.z * p.y * p.y);" +
+    "gl_FragColor = texture2D(t, p * f * 0.5 + 0.5); }"));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const a = gl.getAttribLocation(prog, "a");
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform3f(gl.getUniformLocation(prog, "k"), COURBURE, COTES, HAUT_BAS);
+
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+}
+
+// Affiche la scène à travers la « lentille »
+function lens() {
+  if (!view) { flat.drawImage(buffer, 0, 0, canvas.width, canvas.height); return; }
+  view.viewport(0, 0, canvas.width, canvas.height);
+  view.texImage2D(view.TEXTURE_2D, 0, view.RGB, view.RGB, view.UNSIGNED_BYTE, buffer);
+  view.drawArrays(view.TRIANGLE_STRIP, 0, 4);
+}
+
+// Même déformation pour le pointeur, pour qu'il agisse bien là où tu le vois
+function curve(cx, cy) {
+  if (!view) return { x: cx, y: cy };
+  const x = cx / innerWidth * 2 - 1, y = cy / innerHeight * 2 - 1;
+  const f = 1 - COURBURE * (COTES * x * x + HAUT_BAS * y * y);
+  return { x: (x * f + 1) / 2 * innerWidth, y: (y * f + 1) / 2 * innerHeight };
+}
 
 // ---------- POINTEUR ----------
 const pointer = { x: 0, y: 0, active: false };
 let blast = null;
 
-function track(e) { pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true; }
+function track(e) { Object.assign(pointer, curve(e.clientX, e.clientY)); pointer.active = true; }
 canvas.addEventListener("pointermove", track);
-canvas.addEventListener("pointerdown", e => { track(e); blast = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointerdown", e => { track(e); blast = curve(e.clientX, e.clientY); });
 canvas.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") pointer.active = false; });
 canvas.addEventListener("pointercancel", () => pointer.active = false);
 document.documentElement.addEventListener("pointerleave", () => pointer.active = false);
@@ -115,10 +193,11 @@ const states = new Map();   // mémoire de chaque œil : déplacement, vitesse, 
 let zoom = 0, last = performance.now();
 
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.033);
+  if (now - last < 1000 / FPS - 4) { requestAnimationFrame(frame); return; }
+  const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   requestAnimationFrame(frame);
-  if (!eyeMaps || !pupilMaps) return;
+  if (!eyeMaps || !pupilMaps || !halfMaps || !closedMaps) return;
 
   zoom += speed * dt;
 
@@ -132,7 +211,7 @@ function frame(now) {
 
   const first = Math.floor(zoom) - 1;
   let last_n = first;
-  while (outer * Math.pow(RING_RATIO, last_n - zoom) > 6) last_n++;
+  while (outer * Math.pow(RING_RATIO, last_n - zoom) > 22) last_n++;   // les yeux minuscules du centre sont ignorés
 
   // du centre (petits) vers l'extérieur (grands)
   for (let n = last_n; n >= first; n--) {
@@ -199,11 +278,13 @@ function frame(now) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(s.a);
-      ctx.drawImage(pick(eyeMaps, d), -d/2, -d/2, d, d);
+      const blink = blinkState(n, j, now / 1000);
+      const maps = [eyeMaps, halfMaps, closedMaps][blink];
+      ctx.drawImage(pick(maps, d), -d/2, -d/2, d, d);
       ctx.restore();
 
       const p = d * PUPIL_RATIO;
-      if (p > 0.8) {
+      if (p > 0.8 && blink === 0) {   // la pupille mobile n'apparaît que sur l'œil ouvert
         ctx.drawImage(pick(pupilMaps, p),
           x + s.lx * d - p/2,
           y + (OFFSET_Y + s.ly) * d - p/2, p, p);
@@ -218,6 +299,8 @@ function frame(now) {
   fade.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, W, H);
+
+  lens();
 
   // Oublie les anneaux sortis de l'écran
   for (const [key, s] of states) if (s.n < first || s.n > last_n) states.delete(key);
