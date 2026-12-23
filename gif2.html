@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>La traînée</title>
+<style>
+html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#000; }
+body { touch-action:none; cursor:crosshair; }
+img { position:absolute; left:0; top:0; object-fit:contain; pointer-events:none; user-select:none; -webkit-user-drag:none; }
+.scribble { mix-blend-mode:screen; }   /* le fond noir du GIF devient invisible */
+</style>
+</head>
+<body>
+<script>
+const BASE = "https://noeguillaud.github.io/weirdthingsoutthere/";
+const OPEN = BASE + "eye.png", HALF = BASE + "eye-animated.002.png", CLOSED = BASE + "eye-animated.003.png";
+const PUPIL = BASE + "eye/red.png";
+const SCRIBBLE = BASE + "trim.8B6A88C9-6E86-42F9-965C-3B316617C869.GIF";
+[HALF, CLOSED].forEach(src => { new Image().src = src; });
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+function image(src, cls) {
+  const img = document.createElement("img");
+  img.src = src; img.alt = ""; if (cls) img.className = cls;
+  img.onerror = () => console.error("Image impossible à charger :", src);
+  document.body.appendChild(img);
+  return img;
+}
+// place une image carrée, centrée sur (x, y)
+function place(img, x, y, size, angle = 0, flip = 1) {
+  img.style.width = img.style.height = size + "px";
+  img.style.transform = `translate(${x - size/2}px, ${y - size/2}px) rotate(${angle}deg) scaleX(${flip})`;
+}
+function setSrc(img, src) { if (img.dataset.src !== src) { img.src = src; img.dataset.src = src; } }
+// image d'un clignement selon le temps écoulé (ms)
+const blinkFrame = t => t < 0 || t >= 300 ? OPEN : t < 70 || t >= 230 ? HALF : CLOSED;
+
+const pointer = { x: innerWidth/2, y: innerHeight/2, inside: false, movedAt: -1e9 };
+function onMove(e) { pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true; pointer.movedAt = performance.now(); }
+addEventListener("pointermove", onMove);
+addEventListener("pointerdown", onMove);
+document.documentElement.addEventListener("pointerleave", () => pointer.inside = false);
+
+// ---------- LA TRAÎNÉE ----------
+const MAX = 45;          // nombre maximum d'éléments à l'écran
+const STEP = 90;         // distance entre deux gribouillis (px)
+const LIFE = 7000;       // durée de vie d'un œil (ms)
+let items = [], lastX = null, lastY = null;
+
+function spawn(x, y, size) {
+  const item = { x, y, size, born: performance.now(), hatched: 0, angle: rand(-25, 25), flip: Math.random() < 0.5 ? -1 : 1,
+    eye: image(CLOSED), pupil: image(PUPIL), scribble: image(SCRIBBLE, "scribble"), blinkAt: 0, lx: 0, ly: 0 };
+  items.push(item);
+  if (items.length > MAX) remove(items.shift());
+}
+function remove(it) { it.eye.remove(); it.pupil.remove(); it.scribble.remove(); }
+
+// quelques gribouillis au départ, pour que l'écran ne soit pas vide
+for (let i = 0; i < 7; i++) spawn(innerWidth * (0.14 + i * 0.12), innerHeight * (0.5 + Math.sin(i) * 0.18), rand(90, 160));
+
+addEventListener("pointermove", e => {
+  const moved = lastX === null ? STEP : Math.hypot(e.clientX - lastX, e.clientY - lastY);
+  if (moved >= STEP) {
+    spawn(e.clientX, e.clientY, rand(80, 190));
+    lastX = e.clientX; lastY = e.clientY;
+  }
+});
+
+function frame(now, dt) {
+  const still = now - pointer.movedAt > 500;   // la souris s'est arrêtée
+  items = items.filter(it => {
+    if (!it.hatched && ((still && now - it.born > 400) || now - it.born > 3500)) {
+      it.hatched = now + rand(0, 700);          // l'éclosion est décalée
+      it.blinkAt = it.hatched + rand(1200, 4000);
+    }
+    const age = it.hatched ? now - it.hatched : -1;
+    if (age > LIFE) { remove(it); return false; }
+
+    const t = clamp(age / 600, 0, 1);           // passage gribouillis → œil
+    place(it.scribble, it.x, it.y, it.size * (1 - 0.65 * t), it.angle + t * 180, it.flip);
+    it.scribble.style.opacity = 1 - t;
+
+    let src = CLOSED;
+    if (age > 500 && age < LIFE - 900) {
+      src = age < 650 ? HALF : blinkFrame(now - it.blinkAt);
+      if (now - it.blinkAt >= 300) it.blinkAt = now + rand(1500, 4500);
+    } else if (age >= LIFE - 900 && age < LIFE - 750) src = HALF;
+    setSrc(it.eye, src);
+    const size = it.size * 1.15;
+    place(it.eye, it.x, it.y, size);
+    const alpha = age < 0 ? 0 : Math.min(t, (LIFE - age) / 600);
+    it.eye.style.opacity = alpha;
+
+    const dx = pointer.x - it.x, dy = pointer.y - it.y, dist = Math.hypot(dx, dy) || 1;
+    const look = Math.min(dist / size, 0.075);
+    it.lx += (dx / dist * look - it.lx) * ease(8, dt);
+    it.ly += (dy / dist * look - it.ly) * ease(8, dt);
+    place(it.pupil, it.x + it.lx * size, it.y + (0.031 + it.ly) * size, size * 0.2);
+    it.pupil.style.opacity = src === OPEN ? alpha : 0;
+    return true;
+  });
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  frame(now, dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
